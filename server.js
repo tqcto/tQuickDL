@@ -1,18 +1,36 @@
 import { spawn } from "node:child_process";
 import { createReadStream, existsSync, mkdirSync, statSync } from "node:fs";
-import { readdir, rename, rm, stat } from "node:fs/promises";
+import { readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { isIP } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { randomUUID } from "node:crypto";
+import {
+	createHash,
+	randomBytes,
+	randomUUID,
+	scrypt as scryptCallback,
+	timingSafeEqual,
+} from "node:crypto";
+import { promisify } from "node:util";
 
 const projectDir = path.dirname(fileURLToPath(import.meta.url));
 const downloadsDir = path.join(projectDir, "downloads");
+const stateDir = path.join(projectDir, "data");
+const stateFile = path.join(stateDir, "state.json");
+const authFile = path.join(stateDir, "auth.json");
 const host = "0.0.0.0";
 const port = Number(process.env.PORT || 3000);
 const maxBodyBytes = 16 * 1024;
 const maxConcurrentJobs = 2;
+const clientTimeoutMs = 90_000;
+const heartbeatPersistIntervalMs = 30_000;
+const sessionLifetimeMs = 30 * 24 * 60 * 60 * 1000;
+const sessionCookieName = "tquickdl_session";
+const secureCookies = process.env.COOKIE_SECURE === "1";
+const maxAuthAttempts = 10;
+const authRateWindowMs = 15 * 60 * 1000;
+const scrypt = promisify(scryptCallback);
 
 const ytDlpBin = process.env.YT_DLP_BIN || "yt-dlp";
 const ffmpegBin = process.env.FFMPEG_BIN || "ffmpeg";
@@ -41,6 +59,10 @@ const ALLOWED_AUDIO_FORMATS = new Set(["auto", "m4a", "flac", "wav"]);
 const LOSSLESS_TARGET_FORMATS = new Set(["flac", "wav"]);
 
 const jobs = new Map();
+const clients = new Map();
+const accounts = new Map();
+const sessions = new Map();
+const authAttempts = new Map();
 const pendingJobs = [];
 const staticFiles = new Map([
 	["/", ["index.html", "text/html; charset=utf-8"]],
@@ -50,9 +72,12 @@ const staticFiles = new Map([
 ]);
 
 mkdirSync(downloadsDir, { recursive: true });
+mkdirSync(stateDir, { recursive: true });
 
 let activeJobs = 0;
 let dependencyCheck;
+let stateWrite = Promise.resolve();
+let authWrite = Promise.resolve();
 
 let activeUpdatePromise = null;
 let lastUpdateCheckedAt = 0;
@@ -69,6 +94,305 @@ function sendJson(response, statusCode, data) {
 		"x-content-type-options": "nosniff",
 	});
 	response.end(JSON.stringify(data));
+}
+
+function getLegacyClientId(request) {
+	const value = request.headers["x-legacy-client-id"];
+	return typeof value === "string" && /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(value)
+		? value.toLowerCase()
+		: null;
+}
+
+async function getRequestUser(request) {
+	const account = await getAuthenticatedUser(request);
+	if (account) return { ...account, isGuest: false };
+	const clientId = getLegacyClientId(request);
+	return clientId ? { id: clientId, isGuest: true } : null;
+}
+
+function ownsJob(job, user) {
+	return user.isGuest
+		? !job.ownerId && job.clientId === user.id
+		: job.ownerId === user.id;
+}
+
+function hashSessionToken(token) {
+	return createHash("sha256").update(token).digest("hex");
+}
+
+function getSessionToken(request) {
+	const cookieHeader = request.headers.cookie || "";
+	for (const cookie of cookieHeader.split(";")) {
+		const separator = cookie.indexOf("=");
+		if (separator < 0 || cookie.slice(0, separator).trim() !== sessionCookieName) continue;
+		const value = cookie.slice(separator + 1).trim();
+		return /^[A-Za-z0-9_-]{43}$/.test(value) ? value : null;
+	}
+	return null;
+}
+
+function sessionCookie(token, maxAge) {
+	return `${sessionCookieName}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${secureCookies ? "; Secure" : ""}`;
+}
+
+function clearSessionCookie(response) {
+	response.setHeader("set-cookie", sessionCookie("", 0));
+}
+
+function serializeAuthState() {
+	return JSON.stringify({
+		accounts: [...accounts.values()],
+		sessions: [...sessions.entries()].map(([tokenHash, session]) => ({
+			tokenHash,
+			userId: session.userId,
+			expiresAt: session.expiresAt,
+		})),
+	}, null, 2);
+}
+
+function persistAuthState() {
+	const contents = serializeAuthState();
+	authWrite = authWrite
+		.catch((error) => console.error("認証データの前回書き込みエラー:", error))
+		.then(async () => {
+			const temporaryFile = `${authFile}.tmp`;
+			await writeFile(temporaryFile, contents, "utf8");
+			await rename(temporaryFile, authFile);
+		});
+	return authWrite.catch((error) => {
+		console.error("認証データの保存に失敗しました:", error);
+	});
+}
+
+async function restoreAuthState() {
+	let saved;
+	try {
+		saved = JSON.parse(await readFile(authFile, "utf8"));
+	} catch (error) {
+		if (error.code === "ENOENT") return;
+		throw new Error(`認証データを読み込めません: ${error.message}`);
+	}
+	if (!saved || !Array.isArray(saved.accounts) || !Array.isArray(saved.sessions)) {
+		throw new Error("認証データの形式が不正です．");
+	}
+	for (const account of saved.accounts) {
+		if (
+			typeof account.id !== "string" ||
+			!/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(account.id) ||
+			typeof account.username !== "string" ||
+			!/^[A-Za-z0-9_]{3,32}$/.test(account.username) ||
+			typeof account.usernameKey !== "string" ||
+			account.usernameKey !== account.username.toLowerCase() ||
+			typeof account.passwordSalt !== "string" ||
+			!/^[\da-f]{32}$/i.test(account.passwordSalt) ||
+			typeof account.passwordHash !== "string" ||
+			!/^[\da-f]{128}$/i.test(account.passwordHash)
+		) continue;
+		accounts.set(account.id, account);
+	}
+	const accountIds = new Set(accounts.keys());
+	const now = Date.now();
+	for (const session of saved.sessions) {
+		if (
+			typeof session.tokenHash !== "string" ||
+			!/^[\da-f]{64}$/i.test(session.tokenHash) ||
+			!accountIds.has(session.userId) ||
+			!Number.isFinite(session.expiresAt) ||
+			session.expiresAt <= now
+		) continue;
+		sessions.set(session.tokenHash, {
+			userId: session.userId,
+			expiresAt: session.expiresAt,
+		});
+	}
+	if (sessions.size !== saved.sessions.length) await persistAuthState();
+}
+
+async function hashPassword(password, salt = randomBytes(16)) {
+	const digest = await scrypt(password, salt, 64);
+	return {
+		passwordSalt: salt.toString("hex"),
+		passwordHash: digest.toString("hex"),
+	};
+}
+
+async function passwordMatches(password, account) {
+	const salt = Buffer.from(account.passwordSalt, "hex");
+	const expected = Buffer.from(account.passwordHash, "hex");
+	const actual = await scrypt(password, salt, expected.length);
+	return expected.length === actual.length && timingSafeEqual(expected, actual);
+}
+
+function checkAuthRateLimit(request) {
+	const address = request.socket.remoteAddress || "unknown";
+	const now = Date.now();
+	let record = authAttempts.get(address);
+	if (!record || now - record.startedAt >= authRateWindowMs) {
+		record = { startedAt: now, count: 0 };
+		authAttempts.set(address, record);
+	}
+	record.count += 1;
+	return record.count <= maxAuthAttempts;
+}
+
+async function getAuthenticatedUser(request) {
+	const token = getSessionToken(request);
+	if (!token) return null;
+	const tokenHash = hashSessionToken(token);
+	const session = sessions.get(tokenHash);
+	if (!session) return null;
+	if (session.expiresAt <= Date.now()) {
+		sessions.delete(tokenHash);
+		persistAuthState();
+		return null;
+	}
+	return accounts.get(session.userId) || null;
+}
+
+function createSession(userId) {
+	const token = randomBytes(32).toString("base64url");
+	const expiresAt = Date.now() + sessionLifetimeMs;
+	sessions.set(hashSessionToken(token), { userId, expiresAt });
+	return { token, expiresAt };
+}
+
+function recordClientHeartbeat(clientId) {
+	const now = Date.now();
+	let client = clients.get(clientId);
+	if (!client) {
+		client = { lastSeenAt: now, lastPersistedAt: 0, cleanedAt: null, activeDownloads: 0 };
+		clients.set(clientId, client);
+	}
+	client.lastSeenAt = now;
+	client.cleanedAt = null;
+	if (now - client.lastPersistedAt >= heartbeatPersistIntervalMs) {
+		client.lastPersistedAt = now;
+		persistState();
+	}
+}
+
+async function claimLegacyJobs(userId, legacyClientId) {
+	if (!legacyClientId) return 0;
+	let claimed = 0;
+	for (const job of jobs.values()) {
+		if (!job.ownerId && job.clientId === legacyClientId) {
+			job.ownerId = userId;
+			job.clientId = null;
+			claimed += 1;
+		}
+	}
+	const legacyPresence = clients.get(legacyClientId);
+	clients.delete(legacyClientId);
+	if (legacyPresence && !clients.has(userId)) {
+		clients.set(userId, legacyPresence);
+	}
+	recordClientHeartbeat(userId);
+	if (claimed > 0) await persistState();
+	return claimed;
+}
+
+function serializedState() {
+	return JSON.stringify({
+		clients: [...clients.entries()].map(([id, client]) => ({
+			id,
+			lastSeenAt: client.lastSeenAt,
+			lastPersistedAt: client.lastPersistedAt,
+			cleanedAt: client.cleanedAt,
+		})),
+		jobs: [...jobs.values()].map((job) => ({
+			id: job.id,
+			ownerId: job.ownerId || null,
+			clientId: job.clientId,
+			url: job.url,
+			title: job.title,
+			analysis: job.analysis || null,
+			mediaType: job.mediaType,
+			audioFormat: job.audioFormat,
+			videoSpec: job.videoSpec,
+			audioSpec: job.audioSpec,
+			status: job.status,
+			progress: job.progress,
+			fileName: job.fileName,
+			error: job.error,
+			downloaded: job.downloaded,
+		})),
+	}, null, 2);
+}
+
+function persistState() {
+	const contents = serializedState();
+	stateWrite = stateWrite
+		.catch((error) => console.error("保存状態の前回書き込みエラー:", error))
+		.then(async () => {
+			const temporaryFile = `${stateFile}.tmp`;
+			await writeFile(temporaryFile, contents, "utf8");
+			await rename(temporaryFile, stateFile);
+		});
+	return stateWrite.catch((error) => {
+		console.error("ジョブ履歴の保存に失敗しました:", error);
+	});
+}
+
+async function restoreState() {
+	let saved;
+	try {
+		saved = JSON.parse(await readFile(stateFile, "utf8"));
+	} catch (error) {
+		if (error.code === "ENOENT") return;
+		throw new Error(`ジョブ履歴を読み込めません: ${error.message}`);
+	}
+
+	if (!saved || !Array.isArray(saved.clients) || !Array.isArray(saved.jobs)) {
+		throw new Error("ジョブ履歴の形式が不正です．");
+	}
+	for (const client of saved.clients) {
+		if (
+			typeof client.id !== "string" ||
+			!/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(client.id) ||
+			!Number.isFinite(client.lastSeenAt)
+		) continue;
+		clients.set(client.id.toLowerCase(), {
+			lastSeenAt: client.lastSeenAt,
+			lastPersistedAt: Number.isFinite(client.lastPersistedAt) ? client.lastPersistedAt : client.lastSeenAt,
+			cleanedAt: Number.isFinite(client.cleanedAt) ? client.cleanedAt : null,
+			activeDownloads: 0,
+		});
+	}
+	for (const savedJob of saved.jobs) {
+		const ownerId = typeof savedJob.ownerId === "string" &&
+			/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(savedJob.ownerId)
+			? savedJob.ownerId.toLowerCase()
+			: null;
+		const legacyClientId = typeof savedJob.clientId === "string" &&
+			/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(savedJob.clientId)
+			? savedJob.clientId.toLowerCase()
+			: null;
+		if (
+			typeof savedJob.id !== "string" ||
+			!/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(savedJob.id) ||
+			(!ownerId && !legacyClientId) ||
+			typeof savedJob.url !== "string" ||
+			!["queued", "downloading", "cancelling", "cancelled", "complete", "failed"].includes(savedJob.status) ||
+			(savedJob.fileName != null &&
+				(typeof savedJob.fileName !== "string" || path.basename(savedJob.fileName) !== savedJob.fileName))
+		) continue;
+		const job = {
+			...savedJob,
+			ownerId,
+			clientId: ownerId ? null : legacyClientId,
+			outputDir: path.join(downloadsDir, ".jobs", savedJob.id),
+			progress: Number.isFinite(savedJob.progress) ? savedJob.progress : 0,
+			downloaded: Boolean(savedJob.downloaded),
+			child: null,
+			finished: true,
+		};
+		if (["queued", "downloading", "cancelling"].includes(job.status)) {
+			job.status = "failed";
+			job.error = "サーバー再起動によりダウンロードが中断されました．";
+		}
+		jobs.set(job.id, job);
+	}
+	await persistState();
 }
 
 function getRequestOrigin(request) {
@@ -417,15 +741,46 @@ function extractAvailableQualities(info) {
 	};
 }
 
+function normalizeSavedAnalysis(value, fallbackTitle) {
+	if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+	const cleanOptions = (options, key) => (Array.isArray(options) ? options : [])
+		.slice(0, 100)
+		.filter((option) => option && typeof option.value === "string" && typeof option.label === "string")
+		.map((option) => ({
+			value: option.value.slice(0, 32),
+			label: option.label.slice(0, 120),
+			[key]: typeof option[key] === "number" && Number.isFinite(option[key]) ? option[key] : null,
+		}));
+	return {
+		title: typeof value.title === "string" ? value.title.slice(0, 500) : fallbackTitle,
+		duration: typeof value.duration === "number" && Number.isFinite(value.duration) && value.duration >= 0
+			? value.duration
+			: null,
+		hasLosslessAudio: Boolean(value.hasLosslessAudio),
+		videoOptions: cleanOptions(value.videoOptions, "height"),
+		audioOptions: cleanOptions(value.audioOptions, "kbps"),
+	};
+}
+
 function publicJob(job) {
 	return {
 		id: job.id,
+		analysis: job.analysis || null,
+		url: job.url,
+		title: job.title,
+		mediaType: job.mediaType,
+		audioFormat: job.audioFormat,
+		videoSpec: job.videoSpec,
+		audioSpec: job.audioSpec,
 		status: job.status,
 		progress: job.progress,
 		fileName: job.fileName,
 		error: job.error,
-		downloadUrl: job.status === "complete" && job.fileName
-			? `/downloads/${encodeURIComponent(job.fileName)}`
+		downloaded: Boolean(job.downloaded),
+		downloadUrl: job.status === "complete" && job.fileName &&
+			path.basename(job.fileName) === job.fileName &&
+			existsSync(path.join(downloadsDir, job.fileName))
+			? `/downloads/${encodeURIComponent(job.fileName)}?jobId=${encodeURIComponent(job.id)}`
 			: null,
 	};
 }
@@ -562,6 +917,8 @@ function finishJob(job, status, error = null) {
 	job.status = status;
 	job.error = error;
 	if (status === "complete") job.progress = 100;
+	if (job.removeWhenFinished) jobs.delete(job.id);
+	persistState();
 	activeJobs = Math.max(0, activeJobs - 1);
 	startPendingJobs();
 }
@@ -569,6 +926,7 @@ function finishJob(job, status, error = null) {
 function startJob(job) {
 	activeJobs += 1;
 	job.status = "downloading";
+	persistState();
 	mkdirSync(job.outputDir, { recursive: true });
 	const child = spawn(ytDlpBin, buildYtDlpArgs(job), {
 		cwd: downloadsDir,
@@ -620,6 +978,54 @@ function startPendingJobs() {
 	}
 }
 
+async function cleanupDisconnectedClient(clientId, client) {
+	if (
+		client.activeDownloads > 0 ||
+		Date.now() - client.lastSeenAt < clientTimeoutMs ||
+		client.cleanedAt >= client.lastSeenAt
+	) return;
+
+	for (const job of jobs.values()) {
+		if ((job.ownerId || job.clientId) !== clientId) continue;
+		if (job.status === "queued") {
+			const pendingIndex = pendingJobs.indexOf(job);
+			if (pendingIndex !== -1) pendingJobs.splice(pendingIndex, 1);
+			job.finished = true;
+			job.status = "cancelled";
+			job.error = "ブラウザとの接続が切断されたため，ダウンロードを中止しました．";
+		} else if (job.status === "downloading" || job.status === "cancelling") {
+			job.status = "cancelling";
+			if (job.child) {
+				job.child.kill();
+			} else {
+				job.finished = true;
+				job.status = "cancelled";
+				job.error = "ブラウザとの接続が切断されたため，ダウンロードを中止しました．";
+			}
+		} else if (job.status === "complete" && job.fileName) {
+			if (path.basename(job.fileName) === job.fileName) {
+				await rm(path.join(downloadsDir, job.fileName), { force: true });
+			}
+		}
+		await rm(job.outputDir, { recursive: true, force: true });
+	}
+
+	client.cleanedAt = Date.now();
+	await persistState();
+}
+
+function startClientCleanup() {
+	const timer = setInterval(() => {
+		for (const [clientId, client] of clients) {
+			cleanupDisconnectedClient(clientId, client).catch((error) => {
+				console.error(`切断されたブラウザのファイル削除に失敗しました (${clientId}):`, error);
+			});
+		}
+	}, 15_000);
+	timer.unref?.();
+	return timer;
+}
+
 function checkBinary(command, args) {
 	return new Promise((resolve) => {
 		const child = spawn(command, args, { windowsHide: true });
@@ -665,6 +1071,141 @@ const server = createServer(async (request, response) => {
 	const requestUrl = new URL(request.url || "/", getRequestOrigin(request));
 	const pathname = requestUrl.pathname;
 
+	if (
+		request.method === "POST" &&
+		(pathname === "/api/auth/register" || pathname === "/api/auth/login")
+	) {
+		if (!isAllowedOrigin(request)) {
+			sendJson(response, 403, { error: "このアプリからのリクエストのみ受け付けます．" });
+			return;
+		}
+		if (!checkAuthRateLimit(request)) {
+			sendJson(response, 429, { error: "認証の試行回数が上限に達しました．しばらく待ってから再度お試しください．" });
+			return;
+		}
+		try {
+			const body = await readJson(request);
+			const username = typeof body.username === "string" ? body.username.trim() : "";
+			const usernameKey = username.toLowerCase();
+			const password = typeof body.password === "string" ? body.password : "";
+			if (!/^[A-Za-z0-9_]{3,32}$/.test(username)) {
+				throw Object.assign(new Error("ユーザー名は半角英数字と_の3〜32文字で入力してください．"), { statusCode: 400 });
+			}
+			const legacyClientId = getLegacyClientId(request);
+			let account;
+			if (pathname === "/api/auth/register") {
+				if (password.length < 12 || Buffer.byteLength(password, "utf8") > 1024) {
+					throw Object.assign(new Error("パスワードは12文字以上で入力してください．"), { statusCode: 400 });
+				}
+				if ([...accounts.values()].some((item) => item.usernameKey === usernameKey)) {
+					sendJson(response, 409, { error: "このユーザー名はすでに使用されています．" });
+					return;
+				}
+				const passwordData = await hashPassword(password);
+				if ([...accounts.values()].some((item) => item.usernameKey === usernameKey)) {
+					sendJson(response, 409, { error: "このユーザー名はすでに使用されています．" });
+					return;
+				}
+				account = {
+					id: randomUUID(),
+					username,
+					usernameKey,
+					...passwordData,
+					createdAt: new Date().toISOString(),
+				};
+				accounts.set(account.id, account);
+				await persistAuthState();
+				await claimLegacyJobs(account.id, legacyClientId);
+			} else {
+				const candidate = [...accounts.values()].find((item) => item.usernameKey === usernameKey);
+				if (candidate && password.length <= 1024 && await passwordMatches(password, candidate)) {
+					account = candidate;
+				} else {
+					await scrypt(password.slice(0, 1024), Buffer.alloc(16), 64);
+					sendJson(response, 401, { error: "ユーザー名またはパスワードが正しくありません．" });
+					return;
+				}
+				await claimLegacyJobs(account.id, legacyClientId);
+			}
+
+			recordClientHeartbeat(account.id);
+			const session = createSession(account.id);
+			await persistAuthState();
+			response.setHeader("set-cookie", sessionCookie(session.token, Math.floor(sessionLifetimeMs / 1000)));
+			sendJson(response, pathname.endsWith("/register") ? 201 : 200, {
+				ok: true,
+				user: { username: account.username },
+			});
+		} catch (error) {
+			if (error.statusCode) {
+				sendJson(response, error.statusCode, { error: error.message });
+			} else {
+				console.error("アカウント認証処理に失敗しました:", error);
+				sendJson(response, 500, { error: "認証処理に失敗しました．" });
+			}
+		}
+		return;
+	}
+
+	if (request.method === "GET" && pathname === "/api/auth/session") {
+		const user = await getAuthenticatedUser(request);
+		if (!user) {
+			clearSessionCookie(response);
+			sendJson(response, 200, { user: null });
+		} else {
+			sendJson(response, 200, { user: { username: user.username } });
+		}
+		return;
+	}
+
+	if (request.method === "POST" && pathname === "/api/auth/logout") {
+		if (!isAllowedOrigin(request)) {
+			sendJson(response, 403, { error: "このアプリからのリクエストのみ受け付けます．" });
+			return;
+		}
+		const token = getSessionToken(request);
+		if (token) {
+			sessions.delete(hashSessionToken(token));
+			await persistAuthState();
+		}
+		clearSessionCookie(response);
+		sendJson(response, 200, { ok: true });
+		return;
+	}
+
+	const protectedPath = pathname === "/api/heartbeat" ||
+		pathname === "/api/jobs" ||
+		pathname.startsWith("/api/jobs/") ||
+		pathname === "/api/downloads" ||
+		pathname === "/api/probe" ||
+		pathname.startsWith("/downloads/");
+	const user = protectedPath ? await getRequestUser(request) : null;
+	if (protectedPath && !user) {
+		clearSessionCookie(response);
+		sendJson(response, 400, { error: "ブラウザーの識別情報を取得できませんでした．ページを再読み込みしてください．" });
+		return;
+	}
+
+	if (request.method === "POST" && pathname === "/api/heartbeat") {
+		if (!isAllowedOrigin(request)) {
+			sendJson(response, 403, { error: "このアプリからのリクエストのみ受け付けます．" });
+			return;
+		}
+		recordClientHeartbeat(user.id);
+		sendJson(response, 200, { ok: true });
+		return;
+	}
+
+	if (request.method === "GET" && pathname === "/api/jobs") {
+		recordClientHeartbeat(user.id);
+		sendJson(response, 200, {
+			jobs: [...jobs.values()]
+				.filter((job) => ownsJob(job, user))
+				.map(publicJob),
+		});
+		return;
+	}
+
 	if (request.method === "GET" && (pathname === "/" || pathname === "/index.html" || pathname === "/api/health")) {
 		triggerBackgroundUpdateOnAccess();
 	}
@@ -685,6 +1226,7 @@ const server = createServer(async (request, response) => {
 		}
 
 		try {
+			recordClientHeartbeat(user.id);
 			const body = await readJson(request);
 			const url = validateMediaUrl(body.url);
 			const info = await fetchMediaInfoJson(url);
@@ -700,6 +1242,7 @@ const server = createServer(async (request, response) => {
 			sendJson(response, 403, { error: "このアプリからのリクエストのみ受け付けます．" });
 			return;
 		}
+		recordClientHeartbeat(user.id);
 
 		try {
 			const body = await readJson(request);
@@ -715,6 +1258,8 @@ const server = createServer(async (request, response) => {
 			const videoSpec = body.mediaType === "video"
 				? normalizeVideoQualityInput(body.videoQuality)
 				: { mode: "original", maxHeight: null };
+			const title = typeof body.title === "string" ? body.title.slice(0, 500) : "";
+			const analysis = normalizeSavedAnalysis(body.analysis, title);
 
 			// 非可逆圧縮済みソースから .flac / .wav への変換を防止
 			if (body.mediaType === "audio" && LOSSLESS_TARGET_FORMATS.has(audioFormat)) {
@@ -729,8 +1274,12 @@ const server = createServer(async (request, response) => {
 			const id = randomUUID();
 			const job = {
 				id,
+				ownerId: user.isGuest ? null : user.id,
+				clientId: user.isGuest ? user.id : null,
 				outputDir: path.join(downloadsDir, ".jobs", id),
 				url,
+				title,
+				analysis,
 				mediaType: body.mediaType,
 				audioFormat,
 				videoSpec,
@@ -739,11 +1288,13 @@ const server = createServer(async (request, response) => {
 				progress: 0,
 				fileName: null,
 				error: null,
+				downloaded: false,
 				lastOutput: "",
 				child: null,
 				finished: false,
 			};
 			jobs.set(job.id, job);
+			await persistState();
 			pendingJobs.push(job);
 			startPendingJobs();
 			sendJson(response, 202, publicJob(job));
@@ -753,12 +1304,63 @@ const server = createServer(async (request, response) => {
 		return;
 	}
 
+	const retryMatch = pathname.match(/^\/api\/jobs\/([\da-f-]+)\/retry$/i);
+	if (retryMatch && request.method === "POST") {
+		if (!isAllowedOrigin(request)) {
+			sendJson(response, 403, { error: "このアプリからのリクエストのみ受け付けます．" });
+			return;
+		}
+		const job = jobs.get(retryMatch[1]);
+		if (!job || !ownsJob(job, user)) {
+			sendJson(response, 404, { error: "ジョブが見つかりません．" });
+			return;
+		}
+		if (job.status !== "complete") {
+			sendJson(response, 409, { error: "完了したジョブのみ再取得できます．" });
+			return;
+		}
+		if (
+			job.fileName &&
+			path.basename(job.fileName) === job.fileName &&
+			existsSync(path.join(downloadsDir, job.fileName))
+		) {
+			sendJson(response, 409, { error: "ファイルはまだサーバーにあります．既存のダウンロードボタンをお使いください．" });
+			return;
+		}
+
+		job.status = "queued";
+		job.finished = false;
+		try {
+			await rm(job.outputDir, { recursive: true, force: true });
+		} catch (error) {
+			job.status = "complete";
+			job.finished = true;
+			sendJson(response, 500, { error: "再取得の準備に失敗しました．" });
+			console.error("再取得用ファイルの準備に失敗しました:", error);
+			return;
+		}
+		job.progress = 0;
+		job.fileName = null;
+		job.error = null;
+		job.downloaded = false;
+		job.lastOutput = "";
+		job.outputPath = null;
+		job.child = null;
+		recordClientHeartbeat(user.id);
+		await persistState();
+		pendingJobs.push(job);
+		startPendingJobs();
+		sendJson(response, 202, publicJob(job));
+		return;
+	}
+
 	const jobMatch = pathname.match(/^\/api\/jobs\/([\da-f-]+)$/i);
 	if (jobMatch && request.method === "GET") {
 		const job = jobs.get(jobMatch[1]);
-		if (!job) {
+		if (!job || !ownsJob(job, user)) {
 			sendJson(response, 404, { error: "ジョブが見つかりません．" });
 		} else {
+			recordClientHeartbeat(user.id);
 			sendJson(response, 200, publicJob(job));
 		}
 		return;
@@ -770,18 +1372,34 @@ const server = createServer(async (request, response) => {
 			return;
 		}
 		const job = jobs.get(jobMatch[1]);
-		if (!job) {
+		if (!job || !ownsJob(job, user)) {
 			sendJson(response, 404, { error: "ジョブが見つかりません．" });
 		} else if (job.status === "queued") {
+			recordClientHeartbeat(user.id);
+			const result = publicJob(job);
 			job.status = "cancelled";
-			pendingJobs.splice(pendingJobs.indexOf(job), 1);
-			sendJson(response, 200, publicJob(job));
-		} else if (job.status === "downloading") {
+			job.finished = true;
+			const pendingIndex = pendingJobs.indexOf(job);
+			if (pendingIndex !== -1) pendingJobs.splice(pendingIndex, 1);
+			jobs.delete(job.id);
+			await persistState();
+			sendJson(response, 200, result);
+		} else if (job.status === "downloading" || job.status === "cancelling") {
+			recordClientHeartbeat(user.id);
+			job.removeWhenFinished = true;
 			job.status = "cancelling";
 			job.child?.kill();
+			persistState();
 			sendJson(response, 200, publicJob(job));
 		} else {
-			sendJson(response, 409, { error: "このジョブはキャンセルできません．" });
+			recordClientHeartbeat(user.id);
+			const result = publicJob(job);
+			if (job.status === "complete" && job.fileName) {
+				await rm(path.join(downloadsDir, job.fileName), { force: true });
+			}
+			jobs.delete(job.id);
+			await persistState();
+			sendJson(response, 200, result);
 		}
 		return;
 	}
@@ -795,23 +1413,45 @@ const server = createServer(async (request, response) => {
 			return;
 		}
 		const filePath = path.resolve(downloadsDir, fileName);
+		const jobId = requestUrl.searchParams.get("jobId");
+		const job = [...jobs.values()].find((item) =>
+			item.id === jobId &&
+			ownsJob(item, user) &&
+			item.fileName === fileName &&
+			item.status === "complete");
 		if (
 			!fileName ||
 			path.basename(fileName) !== fileName ||
 			!isDownloadPath(filePath) ||
+			!job ||
 			!existsSync(filePath) ||
 			!statSync(filePath).isFile()
 		) {
 			response.writeHead(404).end();
 			return;
 		}
+		recordClientHeartbeat(user.id);
+		const client = clients.get(user.id);
+		client.activeDownloads += 1;
+		let downloadReleased = false;
+		const releaseDownload = () => {
+			if (downloadReleased || !client) return;
+			downloadReleased = true;
+			client.activeDownloads = Math.max(0, client.activeDownloads - 1);
+		};
 		response.writeHead(200, {
 			"content-type": "application/octet-stream",
 			"content-length": statSync(filePath).size,
 			"content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`,
 			"x-content-type-options": "nosniff",
 		});
-		createReadStream(filePath).pipe(response);
+		response.on("finish", () => {
+			job.downloaded = true;
+			releaseDownload();
+			persistState();
+		});
+		response.on("close", releaseDownload);
+		createReadStream(filePath).on("error", (error) => response.destroy(error)).pipe(response);
 		return;
 	}
 
@@ -819,6 +1459,9 @@ const server = createServer(async (request, response) => {
 	response.writeHead(404, { "content-type": "text/plain; charset=utf-8" }).end("Not found");
 });
 
+await restoreState();
+await restoreAuthState();
+startClientCleanup();
 startPeriodicUpdateCheck();
 
 server.listen(port, host, () => {

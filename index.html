@@ -14,7 +14,26 @@
 		<script src="index.js" defer></script>
 	</head>
 	<body>
-		<div class="app-shell">
+		<section class="auth-screen" id="auth-screen" aria-labelledby="auth-title" role="dialog" aria-modal="true" hidden>
+			<div class="auth-card">
+				<button class="auth-close" id="auth-close" type="button" aria-label="閉じる">×</button>
+				<div class="auth-mark" aria-hidden="true">tQ</div>
+				<p class="auth-eyebrow">PERSONAL MEDIA SERVER</p>
+				<h1 id="auth-title">tQuickDL</h1>
+				<p class="auth-intro">ログインすると，どのデバイスからも自分のキューにアクセスできます．</p>
+				<form id="auth-form" novalidate>
+					<label class="field-label" for="auth-username">ユーザー名</label>
+					<input class="auth-input" id="auth-username" name="username" autocomplete="username" minlength="3" maxlength="32" required />
+					<label class="field-label" for="auth-password">パスワード</label>
+					<input class="auth-input" id="auth-password" name="password" type="password" autocomplete="current-password" required />
+					<p class="auth-message" id="auth-message" role="status" aria-live="polite"></p>
+					<button class="primary-button auth-submit" id="auth-submit" type="submit">ログイン</button>
+				</form>
+				<button class="auth-switch" id="auth-switch" type="button">アカウントを作成</button>
+				<p class="auth-note">パスワードはハッシュ化して保存され，ログイン状態はCookieに30日間保存されます．信頼できるLAN以外ではHTTPSを利用してください．</p>
+			</div>
+		</section>
+		<div class="app-shell" id="app-shell" hidden>
 			<aside class="sidebar" aria-label="メインナビゲーション">
 				<nav class="main-nav">
 					<a class="nav-link is-active" href="#import" aria-current="page">
@@ -27,6 +46,12 @@
 						<span class="nav-count" id="nav-count">0</span>
 					</a>
 				</nav>
+				<div class="account-panel">
+					<span class="account-label" id="account-label" hidden>ログイン中</span>
+					<strong id="account-username" hidden></strong>
+					<button id="account-button" type="button">ログイン</button>
+					<button id="logout-button" type="button" hidden>ログアウト</button>
+				</div>
 			</aside>
 
 			<main class="main-content" id="top">
@@ -130,7 +155,7 @@
 							<div class="section-title">
 								<div><span class="step-number">02</span><h2 id="queue-title">追加キュー</h2><span class="queue-total" id="queue-total">0</span></div>
 							</div>
-							<span class="queue-state"><span></span>このセッション</span>
+							<span class="queue-state"><span></span><span id="queue-history-label">このブラウザーの履歴</span></span>
 						</div>
 						<div class="queue-table" role="table" aria-label="追加キュー">
 							<div class="queue-header" role="row">
@@ -139,11 +164,11 @@
 							<div class="queue-empty" id="queue-empty">
 								<span class="empty-mark" aria-hidden="true">＋</span>
 								<p>キューは空です</p>
-								<span>動画のURLを追加すると、ここに表示されます。</span>
+								<span>動画のURLを追加すると，ここに表示されます．</span>
 							</div>
 							<div class="queue-items" id="queue-items" role="rowgroup"></div>
 						</div>
-						<p class="demo-disclaimer" id="demo-disclaimer">ダウンロードしたファイルはこのプロジェクトのdownloadsフォルダーに保存されます。</p>
+						<!-- <p class="demo-disclaimer" id="demo-disclaimer">ダウンロードしたファイルはこのプロジェクトのdownloadsフォルダーに保存されます．</p> -->
 					</section>
 					<footer class="page-footer"><span>tQuickDL</span></footer>
 				</div>
