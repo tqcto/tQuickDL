@@ -51,3 +51,6 @@ node server.js
 ```powershell
 npm start
 ```
+
+
+※このアプリケーション開発には，生成AIを利用しています．
