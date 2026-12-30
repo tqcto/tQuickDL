@@ -7,21 +7,21 @@ The server listens on the host machine's IP address and saves downloaded files t
 
 The interface also supports mobile devices such as smartphones and iPads.
 
-![Preview](img/preview.png)
+![Preview](img/preview_en.png)
 
 ## Usage
 
 1. On a device connected to the same network as the server, open the server's IP address and port in a browser (for example, `http://192.168.1.10:3000`).
 2. Paste a video's URL into the "Media URL" field to start analyzing it.
    Alternatively, enter keywords under "Search videos" and select "Search" to open YouTube results in a new tab, then choose a video from the results.
-   ![Add a video](img/add_video.png)
+   ![Add a video](img/add_video_en.png)
 3. Select "Analyze media". When the analysis is complete, choose the output type and quality.
    For audio-only output, you can also choose the audio format.
    `.flac` and `.wav` are unavailable when the source audio is lossy.
-   ![Analysis and output settings](img/analytics.png)
+   ![Analysis and output settings](img/analytics_en.png)
 4. Select "Add to queue" to start the download on the server. Progress and status appear in the queue.
    When the download is complete, select "Download" to save the file to your device. After downloading, the button changes to "Download again".
-   ![Download queue](img/queue.png)
+   ![Download queue](img/queue_en.png)
 5. Select "×" in the queue to cancel an in-progress download or remove a completed item from the queue.
 
 Signing in to an account is optional.
