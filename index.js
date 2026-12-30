@@ -32,6 +32,277 @@ const accountButton = document.querySelector("#account-button");
 const logoutButton = document.querySelector("#logout-button");
 const queueHistoryLabel = document.querySelector("#queue-history-label");
 
+const locale = /^ja(?:-|$)/i.test(navigator.language || "") ? "ja" : "en";
+const messages = {
+	ja: {
+		"app.title": "tQuickDL",
+		"auth.intro": "ログインすると，どのデバイスからも自分のキューにアクセスできます．",
+		"auth.username": "ユーザー名",
+		"auth.password": "パスワード",
+		"auth.login": "ログイン",
+		"auth.register": "アカウント作成",
+		"auth.switchLogin": "ログインに戻る",
+		"auth.switchRegister": "アカウントを作成",
+		"auth.note": "パスワードはハッシュ化して保存され，ログイン状態はCookieに30日間保存されます．信頼できるLAN以外ではHTTPSを利用してください．",
+		"auth.close": "閉じる",
+		"account.signedIn": "ログイン中",
+		"account.login": "ログイン",
+		"account.logout": "ログアウト",
+		"nav.label": "メインナビゲーション",
+		"nav.add": "動画を追加",
+		"nav.queue": "キュー",
+		"section.add": "動画の検索と追加",
+		"section.add.step": "動画を追加",
+		"search.label": "動画を検索",
+		"search.placeholder": "動画タイトルやキーワード",
+		"search.button": "検索",
+		"search.aria": "YouTubeで検索",
+		"or": "または",
+		"url.label": "動画のURL",
+		"url.placeholder": "動画・音声のURLを貼り付け",
+		"probe.button": "動画の解析",
+		"output.kind": "出力形式",
+		"output.video": "動画",
+		"output.audio": "音声のみ",
+		"audio.format": "音声ファイル形式",
+		"video.quality": "動画の品質（上限優先）",
+		"video.max.placeholder": "任意の上限高さ (例: 1440)",
+		"video.max.aria": "任意の動画解像度上限(px)",
+		"audio.quality": "音声の品質（上限優先）",
+		"audio.max.placeholder": "任意の上限kbps (例: 256)",
+		"audio.max.aria": "任意の音声ビットレート上限(kbps)",
+		"queue.add": "キューに追加",
+		"queue.section": "追加キュー",
+		"queue.table": "追加キュー",
+		"queue.file": "ファイル",
+		"queue.settings": "出力設定",
+		"queue.status": "状態",
+		"queue.actions": "操作",
+		"queue.empty": "キューは空です",
+		"queue.empty.hint": "動画のURLを追加すると，ここに表示されます．",
+		"queue.history.guest": "このブラウザーの履歴",
+		"queue.history.account": "アカウントの履歴",
+		"audio.auto": "自動（元形式を維持）",
+		"audio.m4a": ".m4a（AAC / M4A）",
+		"audio.flac": ".flac（可逆圧縮）",
+		"audio.wav": ".wav（非圧縮・可逆）",
+		"audio.flac.disabled": ".flac（非可逆ソースのため選択不可）",
+		"audio.wav.disabled": ".wav（非可逆ソースのため選択不可）",
+		"probe.required": "先に「動画の解析」を実行してください",
+		"video.best": "最高画質（上限なし）",
+		"audio.best": "最高音質（上限なし）",
+		"probe.empty": "解析する動画のURLを入力してください．",
+		"url.invalid": "有効な動画のURLを入力してください．",
+		"url.http": "HTTPまたはHTTPSの動画URLを入力してください．",
+		"probe.running": "解析中...",
+		"probe.failed": "動画の解析に失敗しました．",
+		"probe.done": "解析が完了しました．品質を選択できます．",
+		"probe.lossless": "解析完了（可逆音声あり）",
+		"probe.lossy": "解析完了（非可逆音声のみのため，.flac/.wavへの変換は抑止されます．.m4a または 自動 を選択してください）．",
+		"probe.success": "動画の解析が完了しました．形式と品質を選択してキューに追加できます．",
+		"probe.losslessBadge": "[可逆音声あり]",
+		"probe.lossyBadge": "[非可逆音声ソース]",
+		"probe.completePrefix": "解析完了: ",
+		"quality.audio.best": "最高音質",
+		"quality.video.best": "最高画質",
+		"format.audio.auto": "自動",
+		"format.audio.only": "音声のみ",
+		"quality.audio.limit": "上限 {quality}kbps",
+		"quality.video.limit": "上限 {quality}p",
+		"quality.summary.audio": "音声({format}) · {quality}",
+		"quality.summary.video": "動画 {video} · 音声 {audio}",
+		"analysis.title": "解析結果",
+		"button.download": "ダウンロード",
+		"button.redownload": "再ダウンロード",
+		"status.queued": "待機中",
+		"status.downloading": "取得中 {progress}%",
+		"status.cancelling": "キャンセル中",
+		"status.cancelled": "キャンセル済み",
+		"status.complete": "完了",
+		"status.failed": "失敗",
+		"status.deleted": "ファイル削除済み",
+		"detail.url": "URL: {value}",
+		"detail.title": "タイトル: {value}",
+		"detail.output": "出力形式: {value}",
+		"detail.outputAudio": "音声のみ ({format})",
+		"detail.settings": "選択設定: {value}",
+		"detail.length": "長さ: {value}",
+		"detail.lossless": "可逆音声: {value}",
+		"detail.yes": "あり",
+		"detail.no": "なし",
+		"detail.videoOptions": "動画候補: {value}",
+		"detail.audioOptions": "音声候補: {value}",
+		"detail.oldHistory": "この旧履歴には解析候補の一覧が保存されていません．保存済みの出力設定で再取得できます．",
+		"detail.unknown": "不明",
+		"remove.cancel": "ダウンロードをキャンセル",
+		"remove.delete": "キューから削除",
+		"aria.progress": "{file}のダウンロード進捗",
+		"error.queueDelete": "キューの削除に失敗しました．",
+		"error.jobStatus": "ジョブの状態を取得できませんでした．",
+		"error.startDownload": "ダウンロードを開始できませんでした．",
+		"error.connection": "サーバーとの接続を確認できませんでした．",
+		"error.restore": "キュー履歴を復元できませんでした．",
+		"error.login": "ログインできませんでした．",
+		"error.logout": "ログアウトできませんでした．",
+		"error.serverStart": "サーバーに接続できません．node server.jsでサーバーを起動してください．",
+		"error.dependencies": "{items}が見つかりません．インストール後にターミナルを再起動してください．",
+		"error.server": "node server.jsでサーバーを起動してから利用してください．",
+		"search.empty": "検索キーワードを入力してください．",
+		"search.opened": "検索結果を別タブで開きました．見つけた動画のURLを下の欄に貼り付けてください．",
+		"url.mediaInvalid": "有効な動画ファイルのURLを入力してください．",
+		"queue.probeFirst": "先に「動画の解析」を実行してからキューに追加してください．",
+		"error.lossyConversion": "非可逆圧縮済みの音声ソースは .flac / .wav へ変換できません．.m4a または 自動 を選択してください．",
+		"queue.duplicate": "このURLはすでにキューにあります．",
+		"queue.added": "ダウンロードをキューに追加しました．",
+		"auth.expired": "ログインの有効期限が切れました．ブラウザーのキューを表示しています．",
+		"auth.passwordHelp": "ユーザー名は半角英数字と_の3〜32文字，パスワードは12文字以上です．",
+		"search.youtube": "検索",
+		"duration.unknown": "不明",
+		"extension.audio": "音声",
+	},
+	en: {
+		"app.title": "tQuickDL",
+		"auth.intro": "Sign in to access your queue from any device.",
+		"auth.username": "Username",
+		"auth.password": "Password",
+		"auth.login": "Sign in",
+		"auth.register": "Create account",
+		"auth.switchLogin": "Back to sign in",
+		"auth.switchRegister": "Create an account",
+		"auth.note": "Passwords are stored as hashes. Your sign-in cookie lasts 30 days. Use HTTPS outside a trusted LAN.",
+		"auth.close": "Close",
+		"account.signedIn": "Signed in as",
+		"account.login": "Sign in",
+		"account.logout": "Sign out",
+		"nav.label": "Main navigation",
+		"nav.add": "Add media",
+		"nav.queue": "Queue",
+		"section.add": "Search and add media",
+		"section.add.step": "Add media",
+		"search.label": "Search videos",
+		"search.placeholder": "Video title or keywords",
+		"search.button": "Search",
+		"search.youtube": "Search YouTube",
+		"search.aria": "Search YouTube",
+		"or": "or",
+		"url.label": "Media URL",
+		"url.placeholder": "Paste a video or audio URL",
+		"probe.button": "Analyze media",
+		"output.kind": "Output type",
+		"output.video": "Video",
+		"output.audio": "Audio only",
+		"audio.format": "Audio format",
+		"video.quality": "Video quality (maximum)",
+		"video.max.placeholder": "Optional maximum height (e.g. 1440)",
+		"video.max.aria": "Optional maximum video height (px)",
+		"audio.quality": "Audio quality (maximum)",
+		"audio.max.placeholder": "Optional maximum bitrate (e.g. 256 kbps)",
+		"audio.max.aria": "Optional maximum audio bitrate (kbps)",
+		"queue.add": "Add to queue",
+		"queue.section": "Download queue",
+		"queue.table": "Download queue",
+		"queue.file": "File",
+		"queue.settings": "Output settings",
+		"queue.status": "Status",
+		"queue.actions": "Actions",
+		"queue.empty": "The queue is empty",
+		"queue.empty.hint": "Add a media URL to see it here.",
+		"queue.history.guest": "This browser's history",
+		"queue.history.account": "Account history",
+		"audio.auto": "Auto (keep source format)",
+		"audio.m4a": ".m4a (AAC / M4A)",
+		"audio.flac": ".flac (lossless)",
+		"audio.wav": ".wav (uncompressed, lossless)",
+		"audio.flac.disabled": ".flac (unavailable for lossy sources)",
+		"audio.wav.disabled": ".wav (unavailable for lossy sources)",
+		"probe.required": "Run Analyze media first",
+		"video.best": "Best video quality (no limit)",
+		"audio.best": "Best audio quality (no limit)",
+		"probe.empty": "Enter a media URL to analyze.",
+		"url.invalid": "Enter a valid media URL.",
+		"url.http": "Enter an HTTP or HTTPS media URL.",
+		"probe.running": "Analyzing...",
+		"probe.failed": "Media analysis failed.",
+		"probe.done": "Analysis complete. You can choose a quality.",
+		"probe.lossless": "Analysis complete (lossless audio available)",
+		"probe.lossy": "Analysis complete. The source audio is lossy, so conversion to .flac/.wav is disabled. Choose .m4a or Auto.",
+		"probe.success": "Analysis complete. Choose a format and quality, then add it to the queue.",
+		"probe.losslessBadge": "[Lossless audio available]",
+		"probe.lossyBadge": "[Lossy audio source]",
+		"probe.completePrefix": "Analysis complete: ",
+		"quality.audio.best": "Best audio quality",
+		"quality.video.best": "Best video quality",
+		"format.audio.auto": "Auto",
+		"format.audio.only": "Audio only",
+		"quality.audio.limit": "Up to {quality} kbps",
+		"quality.video.limit": "Up to {quality}p",
+		"quality.summary.audio": "Audio ({format}) · {quality}",
+		"quality.summary.video": "Video {video} · Audio {audio}",
+		"analysis.title": "Analysis details",
+		"button.download": "Download",
+		"button.redownload": "Download again",
+		"status.queued": "Queued",
+		"status.downloading": "Downloading {progress}%",
+		"status.cancelling": "Cancelling",
+		"status.cancelled": "Cancelled",
+		"status.complete": "Complete",
+		"status.failed": "Failed",
+		"status.deleted": "File deleted",
+		"detail.url": "URL: {value}",
+		"detail.title": "Title: {value}",
+		"detail.output": "Output: {value}",
+		"detail.outputAudio": "Audio only ({format})",
+		"detail.settings": "Selected settings: {value}",
+		"detail.length": "Duration: {value}",
+		"detail.lossless": "Lossless audio: {value}",
+		"detail.yes": "Yes",
+		"detail.no": "No",
+		"detail.videoOptions": "Video options: {value}",
+		"detail.audioOptions": "Audio options: {value}",
+		"detail.oldHistory": "This older history entry has no saved analysis options. It can be downloaded again with its saved output settings.",
+		"detail.unknown": "Unknown",
+		"remove.cancel": "Cancel download",
+		"remove.delete": "Remove from queue",
+		"aria.progress": "Download progress for {file}",
+		"error.queueDelete": "Could not remove the item from the queue.",
+		"error.jobStatus": "Could not retrieve the job status.",
+		"error.startDownload": "Could not start the download.",
+		"error.connection": "Could not connect to the server.",
+		"error.restore": "Could not restore queue history.",
+		"error.login": "Could not sign in.",
+		"error.logout": "Could not sign out.",
+		"error.serverStart": "Could not connect to the server. Start it with node server.js.",
+		"error.dependencies": "Missing {items}. Install them and restart the terminal.",
+		"error.server": "Start the server with node server.js before using the app.",
+		"search.empty": "Enter a search term.",
+		"search.opened": "Search results opened in a new tab. Paste the media URL into the field below.",
+		"url.mediaInvalid": "Enter a valid media URL.",
+		"queue.probeFirst": "Analyze the media before adding it to the queue.",
+		"error.lossyConversion": "Lossy source audio cannot be converted to .flac or .wav. Choose .m4a or Auto.",
+		"queue.duplicate": "This URL is already in the queue.",
+		"queue.added": "Added to the download queue.",
+		"auth.expired": "Your sign-in expired. Showing this browser's queue.",
+		"auth.passwordHelp": "Username: 3–32 letters, numbers, or underscores. Password: at least 12 characters.",
+		"duration.unknown": "Unknown",
+		"extension.audio": "AUDIO",
+	},
+};
+function t(key, values = {}) {
+	return (messages[locale][key] || key).replace(/\{(\w+)\}/g, (_, name) => values[name] ?? "");
+}
+
+document.documentElement.lang = locale;
+document.title = t("app.title");
+document.querySelectorAll("[data-i18n]").forEach((element) => {
+	element.textContent = t(element.dataset.i18n);
+});
+document.querySelectorAll("[data-i18n-placeholder]").forEach((element) => {
+	element.placeholder = t(element.dataset.i18nPlaceholder);
+});
+document.querySelectorAll("[data-i18n-aria-label]").forEach((element) => {
+	element.setAttribute("aria-label", t(element.dataset.i18nAriaLabel));
+});
+
 const queuedUrls = new Set();
 const clientIdKey = "tquickdl-client-id";
 let legacyClientId = null;
@@ -67,6 +338,7 @@ let isAnalyzed = false;
 function apiFetch(url, options = {}) {
 	const headers = new Headers(options.headers || {});
 	headers.set("x-legacy-client-id", legacyClientId);
+	headers.set("x-ui-language", locale);
 	return fetch(url, { ...options, headers });
 }
 
@@ -77,18 +349,18 @@ function showMessage(message, isSuccess = false) {
 
 function buildAudioFormatOptions(hasLosslessAudio) {
 	const options = [
-		{ value: "auto", label: "自動（元形式を維持）" },
-		{ value: "m4a", label: ".m4a（AAC / M4A）" },
+		{ value: "auto", label: t("audio.auto") },
+		{ value: "m4a", label: t("audio.m4a") },
 	];
 	if (hasLosslessAudio) {
 		options.push(
-			{ value: "flac", label: ".flac（可逆圧縮）" },
-			{ value: "wav", label: ".wav（非圧縮・可逆）" },
+			{ value: "flac", label: t("audio.flac") },
+			{ value: "wav", label: t("audio.wav") },
 		);
 	} else {
 		options.push(
-			{ value: "flac", label: ".flac（非可逆ソースのため選択不可）", disabled: true },
-			{ value: "wav", label: ".wav（非可逆ソースのため選択不可）", disabled: true },
+			{ value: "flac", label: t("audio.flac.disabled"), disabled: true },
+			{ value: "wav", label: t("audio.wav.disabled"), disabled: true },
 		);
 	}
 	return options;
@@ -99,7 +371,7 @@ function refreshAudioFormatOptions() {
 		audioFormatSelect.replaceChildren();
 		const opt = document.createElement("option");
 		opt.value = "auto";
-		opt.textContent = "先に「動画の解析」を実行してください";
+		opt.textContent = t("probe.required");
 		audioFormatSelect.appendChild(opt);
 		audioFormatSelect.disabled = true;
 		return;
@@ -148,14 +420,14 @@ function resetQualityControls() {
 	videoQuality.replaceChildren();
 	const defaultVideoOpt = document.createElement("option");
 	defaultVideoOpt.value = "original";
-	defaultVideoOpt.textContent = "先に「動画の解析」を実行してください";
+	defaultVideoOpt.textContent = t("probe.required");
 	videoQuality.appendChild(defaultVideoOpt);
 	videoMaxHeightInput.value = "";
 
 	audioQuality.replaceChildren();
 	const defaultAudioOpt = document.createElement("option");
 	defaultAudioOpt.value = "best";
-	defaultAudioOpt.textContent = "先に「動画の解析」を実行してください";
+	defaultAudioOpt.textContent = t("probe.required");
 	audioQuality.appendChild(defaultAudioOpt);
 	audioMaxKbpsInput.value = "";
 
@@ -178,7 +450,7 @@ function getExtensionBadge(fileName, mediaType, selectedAudioFormat = "auto") {
 	if (mediaType === "audio" && selectedAudioFormat !== "auto") {
 		return selectedAudioFormat.toUpperCase();
 	}
-	return mediaType === "audio" ? "AUDIO" : "MP4";
+	return mediaType === "audio" ? t("extension.audio") : "MP4";
 }
 
 function updateQueueCount() {
@@ -220,7 +492,7 @@ function formatDuration(seconds) {
 async function analyzeMedia(rawUrl) {
 	const trimmed = rawUrl.trim();
 	if (!trimmed) {
-		showMessage("解析する動画のURLを入力してください．");
+		showMessage(t("probe.empty"));
 		mediaUrlInput.focus();
 		return;
 	}
@@ -229,19 +501,19 @@ async function analyzeMedia(rawUrl) {
 	try {
 		parsedUrl = new URL(trimmed);
 	} catch {
-		showMessage("有効な動画のURLを入力してください．");
+		showMessage(t("url.invalid"));
 		mediaUrlInput.focus();
 		return;
 	}
 
 	if (!(["http:", "https:"].includes(parsedUrl.protocol)) || parsedUrl.username || parsedUrl.password) {
-		showMessage("HTTPまたはHTTPSの動画URLを入力してください．");
+		showMessage(t("url.http"));
 		mediaUrlInput.focus();
 		return;
 	}
 
 	probeButton.disabled = true;
-	probeButtonLabel.textContent = "解析中...";
+	probeButtonLabel.textContent = t("probe.running");
 	showMessage("");
 
 	try {
@@ -256,7 +528,7 @@ async function analyzeMedia(rawUrl) {
 			return;
 		}
 		if (!response.ok) {
-			throw new Error(data.error || "動画の解析に失敗しました．");
+			throw new Error(data.error || t("probe.failed"));
 		}
 
 		lastProbedUrl = parsedUrl.href;
@@ -271,10 +543,10 @@ async function analyzeMedia(rawUrl) {
 		};
 
 		populateSelectOptions(videoQuality, data.videoOptions, [
-			{ value: "original", label: "最高画質（上限なし）" },
+			{ value: "original", label: t("video.best") },
 		]);
 		populateSelectOptions(audioQuality, data.audioOptions, [
-			{ value: "best", label: "最高音質（上限なし）" },
+			{ value: "best", label: t("audio.best") },
 		]);
 
 		setQualityControlsEnabled(true);
@@ -283,23 +555,23 @@ async function analyzeMedia(rawUrl) {
 		if (data.title) parts.push(data.title);
 		const durationText = formatDuration(data.duration);
 		if (durationText) parts.push(`(${durationText})`);
-		parts.push(probedHasLosslessAudio ? "[可逆音声あり]" : "[非可逆音声ソース]");
+		parts.push(probedHasLosslessAudio ? t("probe.losslessBadge") : t("probe.lossyBadge"));
 		mediaMeta.textContent = parts.length > 0
-			? `解析完了: ${parts.join(" ")}`
-			: "解析が完了しました．品質を選択できます．";
+			? `${t("probe.completePrefix")}${parts.join(" ")}`
+			: t("probe.done");
 		mediaMeta.hidden = false;
 
 		if (outputKind.value === "audio" && !probedHasLosslessAudio) {
-			showMessage("解析完了（非可逆音声のみのため，.flac/.wavへの変換は抑止されます．.m4a または 自動 を選択してください）．", true);
+			showMessage(t("probe.lossy"), true);
 		} else {
-			showMessage("動画の解析が完了しました．形式と品質を選択してキューに追加できます．", true);
+			showMessage(t("probe.success"), true);
 		}
 	} catch (error) {
 		resetQualityControls();
 		showMessage(error.message, false);
 	} finally {
 		probeButton.disabled = false;
-		probeButtonLabel.textContent = "動画の解析";
+		probeButtonLabel.textContent = t("probe.button");
 	}
 }
 
@@ -319,13 +591,17 @@ function getEffectiveAudioFormat() {
 }
 
 function formatQualitySummary(mediaType, selectedAudioFormat, selectedVideo, selectedAudio) {
-	const audioText = selectedAudio === "best" ? "最高音質" : `上限 ${selectedAudio}kbps`;
+	const audioText = selectedAudio === "best"
+		? t("quality.audio.best")
+		: t("quality.audio.limit", { quality: selectedAudio });
 	if (mediaType === "audio") {
-		const fmtLabel = selectedAudioFormat === "auto" ? "自動" : `.${selectedAudioFormat}`;
-		return `音声(${fmtLabel}) · ${audioText}`;
+		const fmtLabel = selectedAudioFormat === "auto" ? t("format.audio.auto") : `.${selectedAudioFormat}`;
+		return t("quality.summary.audio", { format: fmtLabel, quality: audioText });
 	}
-	const videoText = selectedVideo === "original" ? "最高画質" : `上限 ${selectedVideo}p`;
-	return `動画 ${videoText} · 音声 ${audioText}`;
+	const videoText = selectedVideo === "original"
+		? t("quality.video.best")
+		: t("quality.video.limit", { quality: selectedVideo });
+	return t("quality.summary.video", { video: videoText, audio: audioText });
 }
 
 function addQueueItem(url, mediaType, selectedAudioFormat, selectedVideoQuality, selectedAudioQuality, title = "", jobId = null) {
@@ -350,7 +626,7 @@ function addQueueItem(url, mediaType, selectedAudioFormat, selectedVideoQuality,
 	const analysisDetails = document.createElement("details");
 	analysisDetails.className = "analysis-details";
 	const analysisSummary = document.createElement("summary");
-	analysisSummary.textContent = "解析結果";
+	analysisSummary.textContent = t("analysis.title");
 	const analysisBody = document.createElement("div");
 	analysisDetails.append(analysisSummary, analysisBody);
 	details.append(analysisDetails);
@@ -358,7 +634,7 @@ function addQueueItem(url, mediaType, selectedAudioFormat, selectedVideoQuality,
 	const downloadLink = document.createElement("button");
 	downloadLink.className = "download-link";
 	downloadLink.type = "button";
-	downloadLink.textContent = "ダウンロード";
+	downloadLink.textContent = t("button.download");
 	downloadLink.hidden = true;
 	details.append(downloadLink);
 
@@ -374,13 +650,13 @@ function addQueueItem(url, mediaType, selectedAudioFormat, selectedVideoQuality,
 	status.className = "file-status";
 	const statusDot = document.createElement("span");
 	const statusLabel = document.createElement("span");
-	statusLabel.textContent = "待機中";
+	statusLabel.textContent = t("status.queued");
 	status.append(statusDot, statusLabel);
 	const progress = document.createElement("progress");
 	progress.className = "job-progress";
 	progress.max = 100;
 	progress.value = 0;
-	progress.setAttribute("aria-label", `${fileName}のダウンロード進捗`);
+	progress.setAttribute("aria-label", t("aria.progress", { file: fileName }));
 	statusCell.append(status, progress);
 
 	const actionCell = document.createElement("span");
@@ -388,7 +664,7 @@ function addQueueItem(url, mediaType, selectedAudioFormat, selectedVideoQuality,
 	const removeButton = document.createElement("button");
 	removeButton.className = "remove-button";
 	removeButton.type = "button";
-	removeButton.setAttribute("aria-label", `${fileName}をキューから削除`);
+	removeButton.setAttribute("aria-label", `${fileName}: ${t("remove.delete")}`);
 	removeButton.textContent = "×";
 	actionCell.append(removeButton);
 
@@ -423,7 +699,7 @@ function addQueueItem(url, mediaType, selectedAudioFormat, selectedVideoQuality,
 			document.body.appendChild(browserDownload);
 			browserDownload.click();
 			browserDownload.remove();
-			item.downloadLink.textContent = "再ダウンロード";
+			item.downloadLink.textContent = t("button.redownload");
 			return;
 		}
 		if (item.state === "complete" && item.requeueConfig) {
@@ -442,9 +718,9 @@ function addQueueItem(url, mediaType, selectedAudioFormat, selectedVideoQuality,
 					handleExpiredSession();
 					return;
 				}
-				if (!response.ok) throw new Error("キューの削除に失敗しました．");
+				if (!response.ok) throw new Error(t("error.queueDelete"));
 			} catch {
-				showMessage("キューの削除に失敗しました．", false);
+				showMessage(t("error.queueDelete"), false);
 			}
 		}
 		if (item.pollTimer) clearTimeout(item.pollTimer);
@@ -479,20 +755,26 @@ function updateQueueItem(item, job) {
 	};
 	item.analysisBody.replaceChildren();
 	const savedInformation = [
-		`URL: ${job.url || item.url}`,
-		`タイトル: ${job.title || item.name.textContent}`,
-		`出力形式: ${item.mediaType === "audio" ? `音声のみ (${item.selectedAudioFormat})` : "動画"}`,
-		`選択設定: ${formatQualitySummary(item.mediaType, item.selectedAudioFormat, item.selectedVideoQuality, item.selectedAudioQuality)}`,
+		t("detail.url", { value: job.url || item.url }),
+		t("detail.title", { value: job.title || item.name.textContent }),
+		t("detail.output", {
+			value: item.mediaType === "audio"
+				? t("detail.outputAudio", { format: item.selectedAudioFormat })
+				: t("output.video"),
+		}),
+		t("detail.settings", {
+			value: formatQualitySummary(item.mediaType, item.selectedAudioFormat, item.selectedVideoQuality, item.selectedAudioQuality),
+		}),
 	];
 	if (job.analysis) {
 		savedInformation.push(
-			`長さ: ${formatDuration(job.analysis.duration) || "不明"}`,
-			`可逆音声: ${job.analysis.hasLosslessAudio ? "あり" : "なし"}`,
-			`動画候補: ${(job.analysis.videoOptions || []).map((option) => option.label).join("，") || "なし"}`,
-			`音声候補: ${(job.analysis.audioOptions || []).map((option) => option.label).join("，") || "なし"}`,
+			t("detail.length", { value: formatDuration(job.analysis.duration) || t("detail.unknown") }),
+			t("detail.lossless", { value: job.analysis.hasLosslessAudio ? t("detail.yes") : t("detail.no") }),
+			t("detail.videoOptions", { value: (job.analysis.videoOptions || []).map((option) => option.label).join(", ") || t("detail.no") }),
+			t("detail.audioOptions", { value: (job.analysis.audioOptions || []).map((option) => option.label).join(", ") || t("detail.no") }),
 		);
 	} else {
-		savedInformation.push("この旧履歴には解析候補の一覧が保存されていません．保存済みの出力設定で再取得できます．");
+		savedInformation.push(t("detail.oldHistory"));
 	}
 	for (const line of savedInformation) {
 		const detailLine = document.createElement("p");
@@ -500,15 +782,15 @@ function updateQueueItem(item, job) {
 		item.analysisBody.appendChild(detailLine);
 	}
 	const statusLabels = {
-		queued: "待機中",
-		downloading: `取得中 ${Math.floor(job.progress || 0)}%`,
-		cancelling: "キャンセル中",
-		cancelled: "キャンセル済み",
-		complete: "完了",
-		failed: "失敗",
+		queued: t("status.queued"),
+		downloading: t("status.downloading", { progress: Math.floor(job.progress || 0) }),
+		cancelling: t("status.cancelling"),
+		cancelled: t("status.cancelled"),
+		complete: t("status.complete"),
+		failed: t("status.failed"),
 	};
 	item.statusLabel.textContent = job.status === "complete" && !job.downloadUrl
-		? "ファイル削除済み"
+		? t("status.deleted")
 		: (statusLabels[job.status] || job.status);
 	item.status.classList.toggle("is-failed", job.status === "failed");
 	item.status.classList.toggle("is-complete", job.status === "complete");
@@ -517,14 +799,14 @@ function updateQueueItem(item, job) {
 	item.downloadLink.hidden = !job.downloadUrl && job.status !== "complete";
 	item.analysisDetails.open = job.status === "complete" && !job.downloadUrl;
 	item.downloadLink.textContent = job.status === "complete" && !job.downloadUrl
-		? "再ダウンロード"
-		: (job.downloaded ? "再ダウンロード" : "ダウンロード");
+		? t("button.redownload")
+		: (job.downloaded ? t("button.redownload") : t("button.download"));
 	item.downloadLink.setAttribute("aria-label", item.downloadLink.textContent);
 	item.removeButton.setAttribute(
 		"aria-label",
 		["queued", "downloading", "cancelling"].includes(job.status)
-			? "ダウンロードをキャンセル"
-			: "キューから削除",
+			? t("remove.cancel")
+			: t("remove.delete"),
 	);
 	if (job.error) showMessage(job.error, false);
 }
@@ -539,10 +821,10 @@ function handleExpiredSession() {
 	accountUsername.hidden = true;
 	accountButton.hidden = false;
 	logoutButton.hidden = true;
-	queueHistoryLabel.textContent = "このブラウザーの履歴";
+	queueHistoryLabel.textContent = t("queue.history.guest");
 	authScreen.hidden = true;
 	appShell.hidden = false;
-	showMessage("ログインの有効期限が切れました．ブラウザーのキューを表示しています．");
+	showMessage(t("auth.expired"));
 	restoreQueue();
 }
 
@@ -555,7 +837,7 @@ async function pollJob(item) {
 			handleExpiredSession();
 			return;
 		}
-		if (!response.ok) throw new Error(job.error || "ジョブの状態を取得できませんでした．");
+		if (!response.ok) throw new Error(job.error || t("error.jobStatus"));
 		updateQueueItem(item, job);
 		if (["complete", "failed", "cancelled"].includes(job.status)) return;
 		item.pollTimer = setTimeout(() => pollJob(item), 1000);
@@ -587,7 +869,7 @@ async function startDownload(item, configuration, retryExisting = false) {
 			handleExpiredSession();
 			return;
 		}
-		if (!response.ok) throw new Error(job.error || "ダウンロードを開始できませんでした．");
+		if (!response.ok) throw new Error(job.error || t("error.startDownload"));
 		item.jobId = job.id;
 		updateQueueItem(item, job);
 		pollJob(item);
@@ -603,14 +885,14 @@ async function restoreQueue() {
 			handleExpiredSession();
 			return;
 		}
-		if (!heartbeatResponse.ok) throw new Error("サーバーとの接続を確認できませんでした．");
+		if (!heartbeatResponse.ok) throw new Error(t("error.connection"));
 		const response = await apiFetch("/api/jobs");
 		const data = await response.json();
 		if (response.status === 401) {
 			handleExpiredSession();
 			return;
 		}
-		if (!response.ok) throw new Error(data.error || "キュー履歴を復元できませんでした．");
+		if (!response.ok) throw new Error(data.error || t("error.restore"));
 		for (const job of data.jobs) {
 			const url = new URL(job.url);
 			const videoQualityValue = job.videoSpec?.mode === "max"
@@ -643,14 +925,12 @@ function showAuthMessage(message) {
 function setAuthMode(mode) {
 	authMode = mode;
 	const isRegistration = mode === "register";
-	document.querySelector("#auth-title").textContent = isRegistration ? "アカウント作成" : "ログイン";
-	authSubmit.textContent = isRegistration ? "アカウントを作成" : "ログイン";
+	document.querySelector("#auth-title").textContent = isRegistration ? t("auth.register") : t("auth.login");
+	authSubmit.textContent = isRegistration ? t("auth.register") : t("auth.login");
 	authPasswordInput.autocomplete = isRegistration ? "new-password" : "current-password";
 	authPasswordInput.minLength = isRegistration ? 12 : 1;
-	authSwitch.textContent = isRegistration ? "ログインに戻る" : "アカウントを作成";
-	showAuthMessage(isRegistration
-		? "ユーザー名は半角英数字と_の3〜32文字，パスワードは12文字以上です．"
-		: "");
+	authSwitch.textContent = isRegistration ? t("auth.switchLogin") : t("auth.switchRegister");
+	showAuthMessage(isRegistration ? t("auth.passwordHelp") : "");
 }
 
 function clearQueue() {
@@ -667,7 +947,7 @@ async function enterApp(user) {
 	accountUsername.hidden = !user;
 	accountButton.hidden = Boolean(user);
 	logoutButton.hidden = !user;
-	queueHistoryLabel.textContent = user ? "アカウントの履歴" : "このブラウザーの履歴";
+	queueHistoryLabel.textContent = user ? t("queue.history.account") : t("queue.history.guest");
 	authScreen.hidden = true;
 	appShell.hidden = false;
 	showAuthMessage("");
@@ -694,7 +974,7 @@ authForm.addEventListener("submit", async (event) => {
 			}),
 		});
 		const data = await response.json();
-		if (!response.ok) throw new Error(data.error || "ログインできませんでした．");
+		if (!response.ok) throw new Error(data.error || t("error.login"));
 		authPasswordInput.value = "";
 		await enterApp(data.user);
 	} catch (error) {
@@ -730,7 +1010,7 @@ document.addEventListener("keydown", (event) => {
 logoutButton.addEventListener("click", async () => {
 	try {
 		const response = await apiFetch("/api/auth/logout", { method: "POST" });
-		if (!response.ok) throw new Error("ログアウトできませんでした．");
+		if (!response.ok) throw new Error(t("error.logout"));
 	} catch (error) {
 		showMessage(error.message, false);
 		return;
@@ -748,7 +1028,7 @@ async function initializeApp() {
 		await enterApp(response.ok ? data.user : null);
 	} catch (error) {
 		await enterApp(null);
-		showMessage("サーバーに接続できません．node server.jsでサーバーを起動してください．");
+		showMessage(t("error.serverStart"));
 	}
 }
 
@@ -760,9 +1040,14 @@ async function checkServer() {
 		const missing = [];
 		if (!dependencies.ytDlp) missing.push("yt-dlp");
 		if (!dependencies.ffmpeg) missing.push("FFmpeg");
-		if (missing.length) showMessage(`${missing.join("と")}が見つかりません．インストール後にターミナルを再起動してください．`);
+		if (missing.length) {
+			const missingItems = missing.length > 1
+				? missing.join(locale === "ja" ? "と" : " and ")
+				: missing[0];
+			showMessage(t("error.dependencies", { items: missingItems }));
+		}
 	} catch {
-		showMessage("node server.jsでNodeサーバーを起動してから利用してください．");
+		showMessage(t("error.server"));
 	}
 }
 
@@ -775,13 +1060,13 @@ function searchVideos(event) {
 	const query = videoSearchInput.value.trim();
 	if (!query) {
 		event.preventDefault();
-		showMessage("検索キーワードを入力してください．");
+		showMessage(t("search.empty"));
 		videoSearchInput.focus();
 		return;
 	}
 
 	updateSearchLink();
-	showMessage("検索結果を別タブで開きました．見つけた動画のURLを下の欄に貼り付けてください．", true);
+	showMessage(t("search.opened"), true);
 }
 
 function updateSearchLink() {
@@ -831,32 +1116,32 @@ mediaForm.addEventListener("submit", (event) => {
 	try {
 		url = new URL(mediaUrlInput.value.trim());
 	} catch {
-		showMessage("有効な動画ファイルのURLを入力してください．");
+		showMessage(t("url.mediaInvalid"));
 		mediaUrlInput.focus();
 		return;
 	}
 
 	if (!(["http:", "https:"].includes(url.protocol)) || url.username || url.password) {
-		showMessage("HTTPまたはHTTPSの動画URLを入力してください．");
+		showMessage(t("url.http"));
 		mediaUrlInput.focus();
 		return;
 	}
 
 	if (!isAnalyzed || url.href !== lastProbedUrl) {
-		showMessage("先に「動画の解析」を実行してからキューに追加してください．");
+		showMessage(t("queue.probeFirst"));
 		probeButton.focus();
 		return;
 	}
 
 	const selectedAudioFormat = getEffectiveAudioFormat();
 	if (outputKind.value === "audio" && (selectedAudioFormat === "flac" || selectedAudioFormat === "wav") && !probedHasLosslessAudio) {
-		showMessage("非可逆圧縮済みの音声ソースは .flac / .wav へ変換できません．.m4a または 自動 を選択してください．");
+		showMessage(t("error.lossyConversion"));
 		audioFormatSelect.focus();
 		return;
 	}
 
 	if (queuedUrls.has(url.href)) {
-		showMessage("このURLはすでにキューにあります．");
+		showMessage(t("queue.duplicate"));
 		return;
 	}
 
@@ -871,7 +1156,7 @@ mediaForm.addEventListener("submit", (event) => {
 		selectedAudioQuality,
 		probedTitle,
 	);
-	showMessage("ダウンロードをキューに追加しました．", true);
+	showMessage(t("queue.added"), true);
 	startDownload(item, {
 		url: url.href,
 		title: probedTitle,

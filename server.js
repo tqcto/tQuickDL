@@ -93,7 +93,92 @@ function sendJson(response, statusCode, data) {
 		"cache-control": "no-store",
 		"x-content-type-options": "nosniff",
 	});
-	response.end(JSON.stringify(data));
+	response.end(JSON.stringify(localizeResponse(data, response.locale || "en")));
+}
+
+const englishServerMessages = new Map([
+	["リクエストが大きすぎます．", "The request is too large."],
+	["JSON形式のリクエストを送ってください．", "Please send a valid JSON request."],
+	["URLは2048文字以内で入力してください．", "The URL must be 2,048 characters or fewer."],
+	["有効な動画URLを入力してください．", "Enter a valid video URL."],
+	["HTTPまたはHTTPSのURLを指定してください．", "Use an HTTP or HTTPS URL."],
+	["ローカルネットワーク上のURLは指定できません．", "Local network URLs are not allowed."],
+	["動画解像度の上限の値が不正です．", "The video height limit is invalid."],
+	["動画解像度の上限は正の整数で指定してください．", "Enter the video height limit as a positive integer."],
+	["音声ビットレートの上限の値が不正です．", "The audio bitrate limit is invalid."],
+	["音声ビットレートの上限は正の整数で指定してください．", "Enter the audio bitrate limit as a positive integer."],
+	["対応していない音声ファイル形式です（auto / m4a / flac / wav）．", "Unsupported audio format. Use auto, m4a, flac, or wav."],
+	["動画情報の取得がタイムアウトしました．", "Timed out while retrieving video information."],
+	["yt-dlpが見つかりません．インストール後にターミナルを再起動してください．", "yt-dlp was not found. Install it and restart the terminal."],
+	["yt-dlpを起動できませんでした．", "Could not start yt-dlp."],
+	["動画メタデータのJSON解析に失敗しました．", "Could not parse the video metadata."],
+	["最高画質（上限なし）", "Best video quality (no limit)"],
+	["最高音質（上限なし）", "Best audio quality (no limit)"],
+	["完成ファイルをdownloadsフォルダーへ移動できませんでした．", "Could not move the completed file to the downloads folder."],
+	["ダウンロードに失敗しました．URLとyt-dlpの対応状況を確認してください．", "Download failed. Check the URL and yt-dlp support."],
+	["ブラウザとの接続が切断されたため，ダウンロードを中止しました．", "The download was cancelled because the browser disconnected."],
+	["このアプリからのリクエストのみ受け付けます．", "Requests are only accepted from this app."],
+	["認証の試行回数が上限に達しました．しばらく待ってから再度お試しください．", "Too many sign-in attempts. Please wait and try again."],
+	["ユーザー名は半角英数字と_の3〜32文字で入力してください．", "Username must be 3–32 characters using letters, numbers, or underscores."],
+	["パスワードは12文字以上で入力してください．", "Password must be at least 12 characters."],
+	["このユーザー名はすでに使用されています．", "That username is already taken."],
+	["ユーザー名またはパスワードが正しくありません．", "Incorrect username or password."],
+	["認証処理に失敗しました．", "Authentication failed."],
+	["ブラウザーの識別情報を取得できませんでした．ページを再読み込みしてください．", "Could not identify this browser. Reload the page and try again."],
+	["出力形式を選択してください．", "Select an output format."],
+	["元の音声が非可逆圧縮形式のため，.flac / .wav へ変換すると品質改善にならず非推奨です．.m4a または 自動 を選択してください．", "The source audio is lossy, so converting it to .flac or .wav will not improve quality. Choose .m4a or Auto."],
+	["ジョブが見つかりません．", "Job not found."],
+	["完了したジョブのみ再取得できます．", "Only completed jobs can be downloaded again."],
+	["ファイルはまだサーバーにあります．既存のダウンロードボタンをお使いください．", "The file is still on the server. Use its existing download button."],
+	["再取得の準備に失敗しました．", "Could not prepare the job for another download."],
+	["サーバー再起動によりダウンロードが中断されました．", "The download was interrupted by a server restart."],
+	["動画情報の取得に失敗しました", "Could not retrieve video information"],
+	["終了コード", "Exit code"],
+	["未確認", "Not checked"],
+]);
+
+function getRequestLocale(request) {
+	const explicitLocale = request.headers["x-ui-language"];
+	if (explicitLocale === "ja" || explicitLocale === "en") return explicitLocale;
+	const acceptedLanguage = String(request.headers["accept-language"] || "").split(",")[0].trim();
+	return /^ja(?:-|$)/i.test(acceptedLanguage) ? "ja" : "en";
+}
+
+function translateServerText(value) {
+	if (englishServerMessages.has(value)) return englishServerMessages.get(value);
+	let match = value.match(/^動画情報の取得に失敗しました（終了コード: (\d+)）．$/);
+	if (match) return `Could not retrieve video information (exit code: ${match[1]}).`;
+	match = value.match(/^動画解像度の上限は(\d+)〜(\d+)の範囲で指定してください．$/);
+	if (match) return `Video height limit must be between ${match[1]} and ${match[2]}.`;
+	match = value.match(/^音声ビットレートの上限は(\d+)〜(\d+)の範囲で指定してください．$/);
+	if (match) return `Audio bitrate limit must be between ${match[1]} and ${match[2]}.`;
+	match = value.match(/^動画解像度の上限: (\d+)p（上限 (\d+)p）$/);
+	if (match) return `${match[1]}p (max ${match[2]}p)`;
+	match = value.match(/^音声の上限: (\d+)kbps（上限 (\d+)kbps）$/);
+	if (match) return `${match[1]} kbps (max ${match[2]} kbps)`;
+	match = value.match(/^(\d+)p（上限 (\d+)p）$/);
+	if (match) return `${match[1]}p (max ${match[2]}p)`;
+	match = value.match(/^(\d+)kbps（上限 (\d+)kbps）$/);
+	if (match) return `${match[1]} kbps (max ${match[2]} kbps)`;
+	if (value === "自動（元形式を維持）") return "Auto (keep source format)";
+	if (value === "最高画質（上限なし）") return "Best video quality (no limit)";
+	if (value === "最高音質（上限なし）") return "Best audio quality (no limit)";
+	return value;
+}
+
+function localizeResponse(value, locale, property = "") {
+	if (locale !== "en") return value;
+	if (typeof value === "string") {
+		return ["error", "label", "message"].includes(property) ? translateServerText(value) : value;
+	}
+	if (Array.isArray(value)) return value.map((item) => localizeResponse(item, locale));
+	if (value && typeof value === "object") {
+		return Object.fromEntries(Object.entries(value).map(([key, item]) => [
+			key,
+			localizeResponse(item, locale, key),
+		]));
+	}
+	return value;
 }
 
 function getLegacyClientId(request) {
@@ -1068,6 +1153,7 @@ function serveStatic(pathname, response) {
 }
 
 const server = createServer(async (request, response) => {
+	response.locale = getRequestLocale(request);
 	const requestUrl = new URL(request.url || "/", getRequestOrigin(request));
 	const pathname = requestUrl.pathname;
 

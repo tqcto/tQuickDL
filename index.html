@@ -16,61 +16,61 @@
 	<body>
 		<section class="auth-screen" id="auth-screen" aria-labelledby="auth-title" role="dialog" aria-modal="true" hidden>
 			<div class="auth-card">
-				<button class="auth-close" id="auth-close" type="button" aria-label="閉じる">×</button>
+				<button class="auth-close" id="auth-close" type="button" aria-label="閉じる" data-i18n-aria-label="auth.close">×</button>
 				<div class="auth-mark" aria-hidden="true">tQ</div>
 				<p class="auth-eyebrow">PERSONAL MEDIA SERVER</p>
 				<h1 id="auth-title">tQuickDL</h1>
-				<p class="auth-intro">ログインすると，どのデバイスからも自分のキューにアクセスできます．</p>
+				<p class="auth-intro" data-i18n="auth.intro">ログインすると，どのデバイスからも自分のキューにアクセスできます．</p>
 				<form id="auth-form" novalidate>
-					<label class="field-label" for="auth-username">ユーザー名</label>
+					<label class="field-label" for="auth-username" data-i18n="auth.username">ユーザー名</label>
 					<input class="auth-input" id="auth-username" name="username" autocomplete="username" minlength="3" maxlength="32" required />
-					<label class="field-label" for="auth-password">パスワード</label>
+					<label class="field-label" for="auth-password" data-i18n="auth.password">パスワード</label>
 					<input class="auth-input" id="auth-password" name="password" type="password" autocomplete="current-password" required />
 					<p class="auth-message" id="auth-message" role="status" aria-live="polite"></p>
-					<button class="primary-button auth-submit" id="auth-submit" type="submit">ログイン</button>
+					<button class="primary-button auth-submit" id="auth-submit" type="submit" data-i18n="auth.login">ログイン</button>
 				</form>
-				<button class="auth-switch" id="auth-switch" type="button">アカウントを作成</button>
-				<p class="auth-note">パスワードはハッシュ化して保存され，ログイン状態はCookieに30日間保存されます．信頼できるLAN以外ではHTTPSを利用してください．</p>
+				<button class="auth-switch" id="auth-switch" type="button" data-i18n="auth.switchRegister">アカウントを作成</button>
+				<p class="auth-note" data-i18n="auth.note">パスワードはハッシュ化して保存され，ログイン状態はCookieに30日間保存されます．信頼できるLAN以外ではHTTPSを利用してください．</p>
 			</div>
 		</section>
 		<div class="app-shell" id="app-shell" hidden>
-			<aside class="sidebar" aria-label="メインナビゲーション">
+			<aside class="sidebar" aria-label="メインナビゲーション" data-i18n-aria-label="nav.label">
 				<nav class="main-nav">
 					<a class="nav-link is-active" href="#import" aria-current="page">
 						<span class="nav-icon nav-icon-plus" aria-hidden="true">＋</span>
-						<span>動画を追加</span>
+						<span data-i18n="nav.add">動画を追加</span>
 					</a>
 					<a class="nav-link" href="#queue">
 						<span class="nav-icon nav-icon-list" aria-hidden="true">≡</span>
-						<span>キュー</span>
+						<span data-i18n="nav.queue">キュー</span>
 						<span class="nav-count" id="nav-count">0</span>
 					</a>
 				</nav>
 				<div class="account-panel">
-					<span class="account-label" id="account-label" hidden>ログイン中</span>
+					<span class="account-label" id="account-label" hidden data-i18n="account.signedIn">ログイン中</span>
 					<strong id="account-username" hidden></strong>
-					<button id="account-button" type="button">ログイン</button>
-					<button id="logout-button" type="button" hidden>ログアウト</button>
+					<button id="account-button" type="button" data-i18n="account.login">ログイン</button>
+					<button id="logout-button" type="button" hidden data-i18n="account.logout">ログアウト</button>
 				</div>
 			</aside>
 
 			<main class="main-content" id="top">
 				<div class="page-content">
-					<section class="import-layout" aria-label="動画の検索と追加">
+					<section class="import-layout" aria-label="動画の検索と追加" data-i18n-aria-label="section.add">
 						<div class="import-main">
 							<div class="section-title">
-								<div><span class="step-number">01</span><h2>動画を追加</h2></div>
+								<div><span class="step-number">01</span><h2 data-i18n="section.add.step">動画を追加</h2></div>
 							</div>
 							<form id="media-form" novalidate>
-								<label class="field-label" for="video-search">動画を検索</label>
+								<label class="field-label" for="video-search" data-i18n="search.label">動画を検索</label>
 								<div class="search-form">
-									<input id="video-search" name="q" type="search" placeholder="動画タイトルやキーワード" autocomplete="off" />
-									<a class="search-button" id="search-button" href="https://www.youtube.com/results" target="_blank" rel="noopener noreferrer" aria-label="YouTubeで検索">検索</a>
+									<input id="video-search" name="q" type="search" placeholder="動画タイトルやキーワード" data-i18n-placeholder="search.placeholder" autocomplete="off" />
+									<a class="search-button" id="search-button" href="https://www.youtube.com/results" target="_blank" rel="noopener noreferrer" aria-label="YouTubeで検索" data-i18n-aria-label="search.aria" data-i18n="search.button">検索</a>
 								</div>
 
-								<div class="search-divider"><span>または</span></div>
+								<div class="search-divider"><span data-i18n="or">または</span></div>
 
-								<label class="field-label" for="media-url">動画のURL</label>
+								<label class="field-label" for="media-url" data-i18n="url.label">動画のURL</label>
 								<div class="url-field">
 									<input
 										id="media-url"
@@ -78,13 +78,14 @@
 										type="url"
 										autocomplete="url"
 										placeholder="動画・音声のURLを貼り付け"
+										data-i18n-placeholder="url.placeholder"
 										aria-describedby="media-meta form-message"
 									/>
 								</div>
 
 								<div class="analyze-actions">
 									<button class="primary-button analyze-button" id="probe-button" type="button">
-										<span id="probe-button-label">動画の解析</span><span class="button-arrow" aria-hidden="true">→</span>
+										<span id="probe-button-label" data-i18n="probe.button">動画の解析</span><span class="button-arrow" aria-hidden="true">→</span>
 									</button>
 								</div>
 
@@ -92,20 +93,20 @@
 
 								<div class="output-options">
 									<div class="select-field">
-										<label class="field-label" for="output-kind">出力形式</label>
+										<label class="field-label" for="output-kind" data-i18n="output.kind">出力形式</label>
 										<select id="output-kind" name="output-kind">
-											<option value="video">動画</option>
-											<option value="audio">音声のみ</option>
+											<option value="video" data-i18n="output.video">動画</option>
+											<option value="audio" data-i18n="output.audio">音声のみ</option>
 										</select>
 									</div>
 									<div class="select-field">
-										<label class="field-label" for="audio-format">音声ファイル形式</label>
+										<label class="field-label" for="audio-format" data-i18n="audio.format">音声ファイル形式</label>
 										<select id="audio-format" name="audio-format" disabled>
-											<option value="auto">先に「動画の解析」を実行してください</option>
+											<option value="auto" data-i18n="probe.required">先に「動画の解析」を実行してください</option>
 										</select>
 									</div>
 									<div class="select-field select-field-video" id="video-quality-field">
-										<label class="field-label" for="video-quality">動画の品質（上限優先）</label>
+										<label class="field-label" for="video-quality" data-i18n="video.quality">動画の品質（上限優先）</label>
 										<select id="video-quality" name="video-quality" disabled></select>
 										<input
 											class="custom-limit-input"
@@ -117,12 +118,14 @@
 											step="1"
 											inputmode="numeric"
 											placeholder="任意の上限高さ (例: 1440)"
+											data-i18n-placeholder="video.max.placeholder"
 											aria-label="任意の動画解像度上限(px)"
+											data-i18n-aria-label="video.max.aria"
 											disabled
 										/>
 									</div>
 									<div class="select-field select-field-audio">
-										<label class="field-label" for="audio-quality">音声の品質（上限優先）</label>
+										<label class="field-label" for="audio-quality" data-i18n="audio.quality">音声の品質（上限優先）</label>
 										<select id="audio-quality" name="audio-quality" disabled></select>
 										<input
 											class="custom-limit-input"
@@ -134,7 +137,9 @@
 											step="1"
 											inputmode="numeric"
 											placeholder="任意の上限kbps (例: 256)"
+											data-i18n-placeholder="audio.max.placeholder"
 											aria-label="任意の音声ビットレート上限(kbps)"
+											data-i18n-aria-label="audio.max.aria"
 											disabled
 										/>
 									</div>
@@ -143,7 +148,7 @@
 								<p class="form-message" id="form-message" role="status" aria-live="polite"></p>
 								<div class="form-footer">
 									<button class="primary-button" type="submit">
-										<span>キューに追加</span><span class="button-arrow" aria-hidden="true">→</span>
+										<span data-i18n="queue.add">キューに追加</span><span class="button-arrow" aria-hidden="true">→</span>
 									</button>
 								</div>
 							</form>
@@ -153,18 +158,18 @@
 					<section class="queue-section" id="queue" aria-labelledby="queue-title">
 						<div class="queue-heading">
 							<div class="section-title">
-								<div><span class="step-number">02</span><h2 id="queue-title">追加キュー</h2><span class="queue-total" id="queue-total">0</span></div>
+								<div><span class="step-number">02</span><h2 id="queue-title" data-i18n="queue.section">追加キュー</h2><span class="queue-total" id="queue-total">0</span></div>
 							</div>
 							<span class="queue-state"><span></span><span id="queue-history-label">このブラウザーの履歴</span></span>
 						</div>
-						<div class="queue-table" role="table" aria-label="追加キュー">
+						<div class="queue-table" role="table" aria-label="追加キュー" data-i18n-aria-label="queue.table">
 							<div class="queue-header" role="row">
-								<span role="columnheader">ファイル</span><span role="columnheader">出力設定</span><span role="columnheader">状態</span><span role="columnheader" class="queue-actions-heading">操作</span>
+								<span role="columnheader" data-i18n="queue.file">ファイル</span><span role="columnheader" data-i18n="queue.settings">出力設定</span><span role="columnheader" data-i18n="queue.status">状態</span><span role="columnheader" class="queue-actions-heading" data-i18n="queue.actions">操作</span>
 							</div>
 							<div class="queue-empty" id="queue-empty">
 								<span class="empty-mark" aria-hidden="true">＋</span>
-								<p>キューは空です</p>
-								<span>動画のURLを追加すると，ここに表示されます．</span>
+								<p data-i18n="queue.empty">キューは空です</p>
+								<span data-i18n="queue.empty.hint">動画のURLを追加すると，ここに表示されます．</span>
 							</div>
 							<div class="queue-items" id="queue-items" role="rowgroup"></div>
 						</div>
