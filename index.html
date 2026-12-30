@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="ja">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+		<title>tQuickDL</title>
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+		<link
+			href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Zen+Kaku+Gothic+New:wght@400;500;600;700&display=swap"
+			rel="stylesheet"
+		/>
+		<link rel="stylesheet" href="style.css" />
+		<script src="index.js" defer></script>
+	</head>
+	<body>
+		<div class="app-shell">
+			<aside class="sidebar" aria-label="メインナビゲーション">
+				<nav class="main-nav">
+					<a class="nav-link is-active" href="#import" aria-current="page">
+						<span class="nav-icon nav-icon-plus" aria-hidden="true">＋</span>
+						<span>動画を追加</span>
+					</a>
+					<a class="nav-link" href="#queue">
+						<span class="nav-icon nav-icon-list" aria-hidden="true">≡</span>
+						<span>キュー</span>
+						<span class="nav-count" id="nav-count">0</span>
+					</a>
+				</nav>
+			</aside>
+
+			<main class="main-content" id="top">
+				<div class="page-content">
+					<section class="import-layout" aria-label="動画の検索と追加">
+						<div class="import-main">
+							<div class="section-title">
+								<div><span class="step-number">01</span><h2>動画を追加</h2></div>
+							</div>
+							<form id="media-form" novalidate>
+								<label class="field-label" for="video-search">動画を検索</label>
+								<div class="search-form">
+									<input id="video-search" name="q" type="search" placeholder="動画タイトルやキーワード" autocomplete="off" />
+									<a class="search-button" id="search-button" href="https://www.youtube.com/results" target="_blank" rel="noopener noreferrer" aria-label="YouTubeで検索">検索</a>
+								</div>
+
+								<div class="search-divider"><span>または</span></div>
+
+								<label class="field-label" for="media-url">動画のURL</label>
+								<div class="url-field">
+									<input
+										id="media-url"
+										name="media-url"
+										type="url"
+										autocomplete="url"
+										placeholder="動画・音声のURLを貼り付け"
+										aria-describedby="media-meta form-message"
+									/>
+								</div>
+
+								<div class="analyze-actions">
+									<button class="primary-button analyze-button" id="probe-button" type="button">
+										<span id="probe-button-label">動画の解析</span><span class="button-arrow" aria-hidden="true">→</span>
+									</button>
+								</div>
+
+								<p class="field-help media-meta" id="media-meta" hidden></p>
+
+								<div class="output-options">
+									<div class="select-field">
+										<label class="field-label" for="output-kind">出力形式</label>
+										<select id="output-kind" name="output-kind">
+											<option value="video">動画</option>
+											<option value="audio">音声のみ</option>
+										</select>
+									</div>
+									<div class="select-field">
+										<label class="field-label" for="audio-format">音声ファイル形式</label>
+										<select id="audio-format" name="audio-format" disabled>
+											<option value="auto">先に「動画の解析」を実行してください</option>
+										</select>
+									</div>
+									<div class="select-field select-field-video" id="video-quality-field">
+										<label class="field-label" for="video-quality">動画の品質（上限優先）</label>
+										<select id="video-quality" name="video-quality" disabled></select>
+										<input
+											class="custom-limit-input"
+											id="video-max-height"
+											name="video-max-height"
+											type="number"
+											min="144"
+											max="4320"
+											step="1"
+											inputmode="numeric"
+											placeholder="任意の上限高さ (例: 1440)"
+											aria-label="任意の動画解像度上限(px)"
+											disabled
+										/>
+									</div>
+									<div class="select-field select-field-audio">
+										<label class="field-label" for="audio-quality">音声の品質（上限優先）</label>
+										<select id="audio-quality" name="audio-quality" disabled></select>
+										<input
+											class="custom-limit-input"
+											id="audio-max-kbps"
+											name="audio-max-kbps"
+											type="number"
+											min="32"
+											max="512"
+											step="1"
+											inputmode="numeric"
+											placeholder="任意の上限kbps (例: 256)"
+											aria-label="任意の音声ビットレート上限(kbps)"
+											disabled
+										/>
+									</div>
+								</div>
+
+								<p class="form-message" id="form-message" role="status" aria-live="polite"></p>
+								<div class="form-footer">
+									<button class="primary-button" type="submit">
+										<span>キューに追加</span><span class="button-arrow" aria-hidden="true">→</span>
+									</button>
+								</div>
+							</form>
+						</div>
+					</section>
+
+					<section class="queue-section" id="queue" aria-labelledby="queue-title">
+						<div class="queue-heading">
+							<div class="section-title">
+								<div><span class="step-number">02</span><h2 id="queue-title">追加キュー</h2><span class="queue-total" id="queue-total">0</span></div>
+							</div>
+							<span class="queue-state"><span></span>このセッション</span>
+						</div>
+						<div class="queue-table" role="table" aria-label="追加キュー">
+							<div class="queue-header" role="row">
+								<span role="columnheader">ファイル</span><span role="columnheader">出力設定</span><span role="columnheader">状態</span><span role="columnheader" class="queue-actions-heading">操作</span>
+							</div>
+							<div class="queue-empty" id="queue-empty">
+								<span class="empty-mark" aria-hidden="true">＋</span>
+								<p>キューは空です</p>
+								<span>動画のURLを追加すると、ここに表示されます。</span>
+							</div>
+							<div class="queue-items" id="queue-items" role="rowgroup"></div>
+						</div>
+						<p class="demo-disclaimer" id="demo-disclaimer">ダウンロードしたファイルはこのプロジェクトのdownloadsフォルダーに保存されます。</p>
+					</section>
+					<footer class="page-footer"><span>tQuickDL</span></footer>
+				</div>
+			</main>
+		</div>
+	</body>
+</html>
