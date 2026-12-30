@@ -3,6 +3,8 @@
 ローカルネットワーク環境で[*yt-dlp*](https://github.com/yt-dlp/yt-dlp)を実行するWebアプリです．
 サーバは，実行環境のIPアドレスで待ち受け，取得したファイルは`downloads/`へ保存します．
 
+![test](preview.png)
+
 ## 詳細
 
 キュー履歴は`data/state.json`，アカウントとセッション情報は`data/auth.json`に保存されます．
