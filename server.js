@@ -27,6 +27,7 @@ const clientTimeoutMs = 90_000;
 const heartbeatPersistIntervalMs = 30_000;
 const sessionLifetimeMs = 30 * 24 * 60 * 60 * 1000;
 const sessionCookieName = "tquickdl_session";
+const legacyClientCookieName = "tquickdl-legacy-client-id";
 const secureCookies = process.env.COOKIE_SECURE === "1";
 const maxAuthAttempts = 10;
 const authRateWindowMs = 15 * 60 * 1000;
@@ -182,10 +183,16 @@ function localizeResponse(value, locale, property = "") {
 }
 
 function getLegacyClientId(request) {
-	const value = request.headers["x-legacy-client-id"];
-	return typeof value === "string" && /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(value)
-		? value.toLowerCase()
-		: null;
+	const cookieValue = (request.headers.cookie || "")
+		.split(";")
+		.map((cookie) => cookie.trim())
+		.find((cookie) => cookie.startsWith(`${legacyClientCookieName}=`))
+		?.slice(legacyClientCookieName.length + 1);
+	const values = [request.headers["x-legacy-client-id"], cookieValue];
+	return values.find((value) =>
+		typeof value === "string" &&
+		/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(value))
+		?.toLowerCase() || null;
 }
 
 async function getRequestUser(request) {
@@ -945,6 +952,7 @@ function processOutputLine(job, line) {
 	const outputPath = path.resolve(trimmedLine);
 	if (
 		outputPath.startsWith(`${job.outputDir}${path.sep}`) &&
+		mediaExtensions.has(path.extname(outputPath).toLowerCase()) &&
 		existsSync(outputPath) &&
 		statSync(outputPath).isFile()
 	) {
@@ -969,7 +977,11 @@ function flushOutput(job, stream) {
 }
 
 async function findJobOutput(job) {
-	if (job.outputPath && existsSync(job.outputPath)) return job.outputPath;
+	if (
+		job.outputPath &&
+		mediaExtensions.has(path.extname(job.outputPath).toLowerCase()) &&
+		existsSync(job.outputPath)
+	) return job.outputPath;
 	const entries = await readdir(job.outputDir, { withFileTypes: true }).catch(() => []);
 	const candidates = await Promise.all(entries
 		.filter((entry) => entry.isFile() && mediaExtensions.has(path.extname(entry.name).toLowerCase()))
@@ -1525,10 +1537,13 @@ const server = createServer(async (request, response) => {
 			downloadReleased = true;
 			client.activeDownloads = Math.max(0, client.activeDownloads - 1);
 		};
+		const fallbackFileName = fileName
+			.replace(/[^\x20-\x7E"\\]/g, "_")
+			.replace(/["\\]/g, "\\$&");
 		response.writeHead(200, {
 			"content-type": "application/octet-stream",
 			"content-length": statSync(filePath).size,
-			"content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+			"content-disposition": `attachment; filename="${fallbackFileName}"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
 			"x-content-type-options": "nosniff",
 		});
 		response.on("finish", () => {

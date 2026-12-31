@@ -326,6 +326,11 @@ try {
 	console.warn("旧キュー識別子を読み込めませんでした:", error);
 	legacyClientId ||= createClientId();
 }
+try {
+	document.cookie = `tquickdl-legacy-client-id=${legacyClientId}; Max-Age=31536000; Path=/; SameSite=Strict${location.protocol === "https:" ? "; Secure" : ""}`;
+} catch (error) {
+	console.warn("ブラウザー識別Cookieを設定できませんでした:", error);
+}
 let currentUser = null;
 let heartbeatTimer = null;
 let authMode = "login";
